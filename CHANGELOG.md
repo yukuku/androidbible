@@ -4,6 +4,14 @@ A user-facing history of Bible for Android (Alkitab / Quick Bible).
 Internal refactors, dependency bumps, CI tweaks, and pure
 translation-only updates are generally omitted.
 
+## 5.0.0 (2026-12-21)
+
+(finally!)
+
+- Reading guides stay visible when a Bible version is missing part of a passage.
+- Fixed a split-view crash when opening a chapter-only reference.
+- Fixed an Android 16 crash when handling media buttons in the background.
+
 ## 5.0.0-beta.7 (2026-11-04)
 
 - Improved Android 16 support, including Back navigation for verse
