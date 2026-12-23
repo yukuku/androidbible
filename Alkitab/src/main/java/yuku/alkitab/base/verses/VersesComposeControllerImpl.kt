@@ -693,9 +693,15 @@ class VersesComposeControllerImpl(
      * the view's top edge.
      */
     private fun emitVerseScrollEvents() {
-        val data = dataWithVersion.data
-        val listeners = listenersState
+        val dataW = dataWithVersion
+        if (dataW.vn != renderedDataVersion.intValue) return
+
+        val data = dataW.data
         val info = listState.layoutInfo
+        val itemCount = data.itemCount
+        if (info.totalItemsCount != itemCount) return
+
+        val listeners = listenersState
         val first = info.visibleItemsInfo.firstOrNull() ?: return
 
         var prop = 0f
@@ -715,7 +721,7 @@ class VersesComposeControllerImpl(
             }
         }
 
-        if (position < 0) return
+        if (position !in 0 until itemCount) return
 
         val verseOrPericope = data.getVerseOrPericopeFromPosition(position)
         if (verseOrPericope > 0) {
@@ -730,7 +736,6 @@ class VersesComposeControllerImpl(
             ) {
                 blockStartPos--
             }
-            val itemCount = data.itemCount
             var versePos = position + 1
             while (versePos < itemCount &&
                 data.getItemViewType(versePos) == ItemType.pericope

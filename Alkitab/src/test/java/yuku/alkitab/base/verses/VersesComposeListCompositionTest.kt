@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.test.core.app.ApplicationProvider
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.android.asCoroutineDispatcher
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -458,6 +459,57 @@ class VersesComposeListCompositionTest {
         pumpLayout(harness)
 
         assertEquals(50, harness.controller.getVerse_1BasedOnScroll())
+    }
+
+    @Test
+    fun `an active scroll ignores rows from the previous chapter until the new chapter is laid out`() {
+        val harness = composeList(60)
+        val controller = harness.controller
+        val listState = controller.listState
+        val scrolledVerses = mutableListOf<Int>()
+        controller.versesListeners = VersesListeners.EMPTY.copy(
+            verseScrollListener = object : VersesController.VerseScrollListener() {
+                override fun onVerseScroll(isPericope: Boolean, verse_1: Int, prop: Float) {
+                    scrolledVerses.add(verse_1)
+                }
+            },
+        )
+        controller.scrollToVerse(31)
+        pumpLayout(harness)
+
+        val shortChapter = dataModel(22).copy(
+            ari_bc_ = Ari.encode(1, 3, 0),
+            pericopeAris_ = intArrayOf(Ari.encode(1, 3, 5)),
+        )
+        val caught = collectingUncaughtExceptions {
+            runBlocking {
+                listState.scroll {
+                    scrollBy(8f)
+                    Snapshot.sendApplyNotifications()
+                    idleLoopers()
+                    assertEquals(listOf(31), scrolledVerses)
+
+                    controller.versesDataModel = shortChapter
+                    scrollBy(8f)
+                    assertTrue(listState.layoutInfo.visibleItemsInfo.first().index > shortChapter.itemCount)
+                    Snapshot.sendApplyNotifications()
+                    idleLoopers()
+                }
+            }
+        }
+        assertEquals(emptyList<Throwable>(), caught)
+        assertEquals(listOf(31), scrolledVerses)
+
+        controller.scrollToVerse(10)
+        pumpLayout(harness)
+        runBlocking {
+            listState.scroll {
+                scrollBy(8f)
+                Snapshot.sendApplyNotifications()
+                idleLoopers()
+            }
+        }
+        assertEquals(listOf(31, 10), scrolledVerses)
     }
 
     @Test
