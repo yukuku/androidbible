@@ -6,9 +6,13 @@ import android.database.sqlite.SQLiteDatabase;
 import android.os.Parcel;
 import android.util.Pair;
 import androidx.annotation.Nullable;
+import androidx.annotation.WorkerThread;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.BiConsumer;
 import static yuku.alkitab.base.util.Literals.Array;
 import yuku.afw.App;
 import yuku.alkitab.base.storage.room.SongBookInfoEntity;
@@ -17,7 +21,6 @@ import yuku.alkitab.base.storage.room.SongInfoMetaRow;
 import yuku.alkitab.base.storage.room.SongRoomDao;
 import yuku.alkitab.base.storage.room.SongRoomDatabase;
 import yuku.alkitab.base.util.AppLog;
-import yuku.alkitab.base.util.Background;
 import yuku.alkitab.base.util.Sqlitil;
 import yuku.alkitab.songs.SongBookUtil;
 import yuku.alkitab.songs.SongFilter;
@@ -42,6 +45,8 @@ import yuku.kpri.model.Song;
  * rewrites a legacy Parcelable row as JSON the first time it is read.
  */
 public class SongDb {
+    private static final int WRITE_BACK_BATCH_SIZE = 64;
+
     @SuppressWarnings("unused") // kept for ABI parity with the pre-Room constructor
     private final SongDbHelper helper;
 
@@ -85,11 +90,18 @@ public class SongDb {
         return res;
     }
 
+    private SongDocument readDocument(SongInfoEntity row) {
+        return readDocument(row.get_id(), row.getBookName(), row.getCode(), row.getData(), row.getDataFormatVersion(),
+            (id, bytes) -> SongRoomDatabase.get(App.context).getTransactionExecutor().execute(
+                () -> roomDao().writeBackJsonSongData(id, bytes)));
+    }
+
     /**
      * Dispatches JSON vs. legacy Parcelable by {@code dataFormatVersion}. A
      * converted legacy row is written back as JSON, so it converts at most once.
      */
-    private SongDocument readDocument(long id, String bookName, String code, byte[] data, int dataFormatVersion) {
+    private SongDocument readDocument(long id, String bookName, String code, byte[] data, int dataFormatVersion,
+                                      BiConsumer<Long, byte[]> writeBack) {
         if (dataFormatVersion == SongDocumentJson.DATA_FORMAT_VERSION) {
             return SongDocumentJson.decode(new String(data, StandardCharsets.UTF_8));
         }
@@ -103,11 +115,7 @@ public class SongDb {
         }
 
         final SongDocument doc = LegacySongConverter.convert(legacySong);
-        // This helper runs on the caller's thread, including the main thread and, in a tight
-        // loop, the deep-filter scan. Fire the UPDATE on a background thread so a book full of
-        // legacy songs cannot stall the UI or a search.
-        final byte[] jsonBytes = writeDocument(doc);
-        Background.run(() -> roomDao().writeBackJsonSongData(id, jsonBytes));
+        writeBack.accept(id, writeDocument(doc));
         return doc;
     }
 
@@ -140,7 +148,7 @@ public class SongDb {
         if (row == null || row.getData() == null) {
             return null;
         }
-        return readDocument(row.get_id(), row.getBookName(), row.getCode(), row.getData(), row.getDataFormatVersion());
+        return readDocument(row);
     }
 
     public boolean songExists(String bookName, String code) {
@@ -152,7 +160,7 @@ public class SongDb {
         if (row == null || row.getData() == null) {
             return null;
         }
-        return readDocument(row.get_id(), row.getBookName(), row.getCode(), row.getData(), row.getDataFormatVersion());
+        return readDocument(row);
     }
 
     /**
@@ -164,7 +172,7 @@ public class SongDb {
         if (row == null || row.getData() == null || row.getBookName() == null) {
             return null;
         }
-        return Pair.create(row.getBookName(), readDocument(row.get_id(), row.getBookName(), row.getCode(), row.getData(), row.getDataFormatVersion()));
+        return Pair.create(row.getBookName(), readDocument(row));
     }
 
     public List<SongInfo> listSongInfosByBookName(@Nullable String bookName) {
@@ -179,8 +187,12 @@ public class SongDb {
         return res;
     }
 
+    @WorkerThread
     public List<SongInfo> listSongInfosByBookNameAndDeepFilter(String bookName, String filter_string) {
         final CompiledFilter cf = SongFilter.compileFilter(filter_string);
+        // Keep migration on the search worker so a fast scan cannot queue an entire book of writes.
+        final Map<Long, byte[]> pending = new LinkedHashMap<>();
+        final BiConsumer<Long, byte[]> queueWrite = pending::put;
         // Streams through a Cursor, because a Room-returned List would hold the
         // whole catalogue in memory when bookName is null. See SongRoomDao.
         final List<SongInfo> res = new ArrayList<>();
@@ -203,9 +215,7 @@ public class SongDb {
                 final String rowCode = c.isNull(colCode) ? null : c.getString(colCode);
                 final byte[] data = c.getBlob(colData);
                 final int dataFormatVersion = c.getInt(colDataFormatVersion);
-                // Read out of the row before writing back, so the write-back UPDATE (issued at most
-                // once per legacy row, inside readDocument) doesn't fight this streaming Cursor.
-                final SongDocument doc = readDocument(id, rowBookName, rowCode, data, dataFormatVersion);
+                final SongDocument doc = readDocument(id, rowBookName, rowCode, data, dataFormatVersion, queueWrite);
                 if (SongFilter.match(doc, cf)) {
                     res.add(new SongInfo(
                         rowBookName,
@@ -216,8 +226,13 @@ public class SongDb {
                         SongFilter.findLyricSnippet(doc, cf, 2)
                     ));
                 }
+                if (pending.size() == WRITE_BACK_BATCH_SIZE) {
+                    roomDao().writeBackJsonSongs(pending);
+                    pending.clear();
+                }
             }
         }
+        if (!pending.isEmpty()) roomDao().writeBackJsonSongs(pending);
         return res;
     }
 

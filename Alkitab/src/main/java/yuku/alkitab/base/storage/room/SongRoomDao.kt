@@ -97,8 +97,15 @@ abstract class SongRoomDao {
      * Rewrites a legacy Parcelable row as JSON once
      * [yuku.alkitab.base.storage.SongDb] has converted it. Idempotent.
      */
-    @Query("UPDATE song_info SET data = :data, dataFormatVersion = 5 WHERE _id = :id")
+    @Query("UPDATE song_info SET data = :data, dataFormatVersion = 5 WHERE _id = :id AND dataFormatVersion < 5")
     abstract fun writeBackJsonSongData(id: Long, data: ByteArray): Int
+
+    @Transaction
+    open fun writeBackJsonSongs(songs: Map<Long, ByteArray>) {
+        for ((id, data) in songs) {
+            writeBackJsonSongData(id, data)
+        }
+    }
 
     @Query(
         "SELECT updateTime FROM song_info WHERE bookName = :bookName AND code = :code LIMIT 1",
