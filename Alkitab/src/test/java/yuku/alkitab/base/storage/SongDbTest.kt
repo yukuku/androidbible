@@ -2,6 +2,13 @@ package yuku.alkitab.base.storage
 
 import android.app.Application
 import androidx.room.Room
+import androidx.room.RoomDatabase
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,9 +47,7 @@ import yuku.kpri.model.Song
  *
  * The payload is UTF-8 JSON ([yuku.alkitab.songs.newdoc.SongDocumentJson]);
  * [SongDocument] is a data class hierarchy, so most assertions here are
- * plain `assertEquals` on the whole document. The one Parcelable-specific
- * test left is `getSong lazily converts a legacy Parcelable row`, which
- * exercises the on-read conversion path.
+ * plain `assertEquals` on the whole document.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
@@ -351,10 +356,9 @@ class SongDbTest {
         assertEquals(SongDocumentJson.decode(text), SongDocumentJson.decode(SongDocumentJson.encode(s)))
     }
 
-    @Test
-    fun `getSong lazily converts a legacy Parcelable row to JSON and bumps dataFormatVersion to 5, idempotently`() {
+    private fun legacySongBytes(songCode: String): ByteArray {
         val legacySong = Song().apply {
-            code = "L1"
+            code = songCode
             title = "Legacy Song"
             title_original = null
             authors_lyric = mutableListOf()
@@ -369,7 +373,49 @@ class SongDbTest {
         legacySong.writeToParcelCompat(3, p, 0)
         val bytes = p.marshall()
         p.recycle()
+        return bytes
+    }
 
+    @Test
+    fun `deep search migrates a legacy catalogue on the search worker without spawning writers per song`() {
+        val count = 137
+        val writers = ConcurrentHashMap.newKeySet<Thread>()
+        val writes = CountDownLatch(count)
+        val callback = RoomDatabase.QueryCallback { sql, _ ->
+            if (sql.startsWith("UPDATE song_info SET data")) {
+                writers.add(Thread.currentThread())
+                writes.countDown()
+            }
+        }
+        roomDb = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), SongRoomDatabase::class.java)
+            .allowMainThreadQueries()
+            .setQueryCallback(callback, Executor { it.run() })
+            .build()
+        SongRoomDatabase.setForTesting(roomDb)
+        val roomDao = roomDb.songRoomDao()
+        for (index in 1..count) {
+            val code = index.toString()
+            roomDao.insertSongInfo(SongInfoEntity(0L, "NKB", code, "Legacy Song", null, index, 3, legacySongBytes(code), 1))
+        }
+
+        val matches = runBlocking(Dispatchers.IO) {
+            val results = dao.listSongInfosByBookNameAndDeepFilter(null, "legacy")
+            assertTrue(writes.await(5, TimeUnit.SECONDS))
+            assertEquals(setOf(Thread.currentThread()), writers)
+            results
+        }
+        assertEquals((1..count).map { it.toString() }, matches.map { it.code })
+        val rows = roomDao.listSongInfosByBookName("NKB")
+        assertEquals(count, rows.size)
+        for (row in rows) {
+            assertEquals(SongDocumentJson.DATA_FORMAT_VERSION, row.dataFormatVersion)
+            assertEquals(row.code, SongDocumentJson.decode(requireNotNull(row.data).decodeToString()).code)
+        }
+    }
+
+    @Test
+    fun `getSong lazily converts a legacy Parcelable row to JSON and bumps dataFormatVersion to 5, idempotently`() {
+        val bytes = legacySongBytes("L1")
         val roomDao = SongRoomDatabase.get(RuntimeEnvironment.getApplication()).songRoomDao()
         roomDao.insertSongInfo(SongInfoEntity(0L, "NKB", "L1", "Legacy Song", null, 1, 3, bytes, Sqlitil.nowDateTime()))
 
@@ -378,7 +424,7 @@ class SongDbTest {
         assertEquals("L1", doc!!.code)
         assertEquals("Legacy Song", doc.meta.title)
 
-        // The write-back runs on a background thread (Background.run) so the row doesn't flip to
+        // The write-back runs on a background thread so the row doesn't flip to
         // dataFormatVersion 5 synchronously with the read that triggered it; poll for it instead of
         // asserting immediately.
         awaitDataFormatVersion(bookName = "NKB", code = "L1", expected = SongDocumentJson.DATA_FORMAT_VERSION)
