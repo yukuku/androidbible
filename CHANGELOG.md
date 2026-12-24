@@ -4,6 +4,12 @@ A user-facing history of Bible for Android (Alkitab / Quick Bible).
 Internal refactors, dependency bumps, CI tweaks, and pure
 translation-only updates are generally omitted.
 
+## 5.0.1 (2026-12-24)
+
+- Fixed a crash when changing chapters while scrolling.
+- Fixed a crash when searching lyrics in older song collections.
+- Fixed a crash when opening Appearance after pinching to resize text.
+
 ## 5.0.0 (2026-12-21)
 
 (finally!)
