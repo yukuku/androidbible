@@ -44,6 +44,11 @@ public class Preferences {
 		return pref.getFloat(key.toString(), def);
 	}
 
+	public static float getFiniteFloat(Enum<?> key, float def) {
+		float value = getFloat(key, def);
+		return Float.isFinite(value) ? value : def;
+	}
+
 	public static float getFloat(String key, float def) {
 		SharedPreferences pref = read();
 		return pref.getFloat(key, def);

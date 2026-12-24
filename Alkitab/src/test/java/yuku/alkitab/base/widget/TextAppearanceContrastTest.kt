@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Handler
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
@@ -30,6 +31,7 @@ import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import yuku.afw.storage.Preferences
+import yuku.alkitab.base.S
 import yuku.alkitab.base.storage.Prefkey
 import yuku.alkitab.debug.R
 
@@ -37,6 +39,64 @@ import yuku.alkitab.debug.R
 @Config(application = Application::class, sdk = [34], qualifiers = "en-rUS-w360dp-h800dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TextAppearanceContrastTest {
+    @Test
+    fun `a pinch with coincident pointers waits for a usable span before scaling`() {
+        val layout = TwofingerLinearLayout(RuntimeEnvironment.getApplication())
+        val scales = mutableListOf<Float>()
+        layout.setListener(object : TwofingerLinearLayout.OnefingerListener() {
+            override fun onOnefingerLeft() {}
+            override fun onOnefingerRight() {}
+            override fun onTwofingerScale(scale: Float) { scales.add(scale) }
+        })
+        fun move(distance: Float) {
+            val pointers = Array(2) { index -> MotionEvent.PointerProperties().apply { id = index } }
+            val coords = Array(2) { index -> MotionEvent.PointerCoords().apply { x = 200f + (index - 0.5f) * distance } }
+            val event = MotionEvent.obtain(0, 1, MotionEvent.ACTION_MOVE, 2, pointers, coords, 0, 0, 1f, 1f, 0, 0, 0, 0)
+            layout.onTouchEvent(event)
+            event.recycle()
+        }
+
+        layout.state = TwofingerLinearLayout.State.twofinger_start
+        move(300f)
+        move(0f)
+        move(150f)
+        move(180f)
+        assertEquals(listOf(1f, 1.2f), scales)
+    }
+
+    @Test
+    fun `the panel and reader recover from non-finite saved text dimensions`() {
+        yuku.afw.App.initWithAppContext(RuntimeEnvironment.getApplication())
+        Preferences.invalidate()
+        val controller = Robolectric.buildActivity(AppCompatActivity::class.java).setup()
+        val activity = controller.get()
+        activity.setTheme(R.style.Theme_Alkitab)
+        val frame = FrameLayout(activity)
+        activity.setContentView(frame)
+        try {
+            Preferences.setFloat(Prefkey.ukuranHuruf2, Float.NaN)
+            Preferences.setFloat(Prefkey.lineSpacingMult, Float.POSITIVE_INFINITY)
+            val panel = TextAppearancePanel(activity, frame, object : TextAppearancePanel.Listener {
+                override fun onValueChanged() {}
+                override fun onCloseButtonClick() {}
+            }, 1, 2)
+            panel.show()
+            val root = (frame.getChildAt(0) as ComposeView).getChildAt(0) as RootForTest
+            val sliders = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true)
+                .mapNotNull { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) }
+            val defaultSize = activity.resources.getInteger(R.integer.pref_ukuranHuruf2_default).toFloat()
+            assertEquals(defaultSize, sliders.single { it.range == 2f..42f }.current)
+            assertEquals(1.15f, sliders.single { it.range == 1f..2f }.current)
+            val dimensions = S.calculateDimensionsFromPreferences()
+            assertEquals(defaultSize, dimensions.fontSize2dp)
+            assertEquals(1.15f, dimensions.lineSpacingMult)
+            controller.pause().stop().destroy()
+        } finally {
+            Preferences.remove(Prefkey.ukuranHuruf2)
+            Preferences.remove(Prefkey.lineSpacingMult)
+        }
+    }
+
     @Test
     fun `English appearance panel updates contrast and restores the saved percentage`() {
         verifyPanel("Text color contrast", listOf("", "1.88", "2.75", "3.00", "4.50"), "2.30", "en")
