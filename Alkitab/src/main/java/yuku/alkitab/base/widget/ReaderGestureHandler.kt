@@ -62,10 +62,11 @@ class ReaderGestureHandler(
 
     override fun onTwofingerStart() {
         chapterSwipeCellWidth = 24f * host.gestureDisplayDensity
-        startFontSize = Preferences.getFloat(Prefkey.ukuranHuruf2, host.defaultUkuranHuruf2)
+        startFontSize = Preferences.getFiniteFloat(Prefkey.ukuranHuruf2, host.defaultUkuranHuruf2)
     }
 
     override fun onTwofingerScale(scale: Float) {
+        if (!scale.isFinite()) return
         var nowFontSize = startFontSize * scale
 
         if (nowFontSize < 2f) nowFontSize = 2f

@@ -117,7 +117,7 @@ public class TwofingerLinearLayout extends LinearLayout {
 				float dy = nowAvgY - startAvg.y;
 
 				// start condition
-				if (mode == null) {
+				if (mode == null && startDist > 0f && nowDist > 0f) {
 					float scale = nowDist / startDist;
 					float distChange = Math.abs(nowDist - startDist);
 

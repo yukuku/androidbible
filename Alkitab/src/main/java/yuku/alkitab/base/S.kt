@@ -193,12 +193,12 @@ object S {
         )
 
         //# configure font size
-        run { res.fontSize2dp = Preferences.getFloat(Prefkey.ukuranHuruf2, resources.getInteger(R.integer.pref_ukuranHuruf2_default).toFloat()) }
+        res.fontSize2dp = Preferences.getFiniteFloat(Prefkey.ukuranHuruf2, resources.getInteger(R.integer.pref_ukuranHuruf2_default).toFloat())
 
         //# configure fonts
         run {
             res.fontFace = FontManager.typeface(Preferences.getString(Prefkey.jenisHuruf, null))
-            res.lineSpacingMult = Preferences.getFloat(Prefkey.lineSpacingMult, 1.15f)
+            res.lineSpacingMult = Preferences.getFiniteFloat(Prefkey.lineSpacingMult, 1.15f)
             res.fontBold = if (Preferences.getBoolean(Prefkey.boldHuruf, false)) Typeface.BOLD else Typeface.NORMAL
         }
 

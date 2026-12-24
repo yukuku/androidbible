@@ -157,11 +157,11 @@ class TextAppearancePanel(
     fun displayValues() {
         uiFontName = Preferences.getString(Prefkey.jenisHuruf)
         uiBold = Preferences.getBoolean(Prefkey.boldHuruf, false)
-        uiTextSize = Preferences.getFloat(
+        uiTextSize = Preferences.getFiniteFloat(
             Prefkey.ukuranHuruf2,
             App.context.resources.getInteger(R.integer.pref_ukuranHuruf2_default).toFloat(),
         )
-        uiLineSpacing = Preferences.getFloat(Prefkey.lineSpacingMult, DEFAULT_LINE_SPACING)
+        uiLineSpacing = Preferences.getFiniteFloat(Prefkey.lineSpacingMult, DEFAULT_LINE_SPACING)
         uiTextColorAdjustment = TextColorUtil.normalizeAdjustment(Preferences.getFloat(Prefkey.textColorAdjustment, TextColorUtil.DEFAULT_ADJUSTMENT))
         uiNightMode = Preferences.getBoolean(Prefkey.is_night_mode, false)
         uiColors = ColorThemes.getCurrentColors(uiNightMode)
@@ -169,7 +169,7 @@ class TextAppearancePanel(
         val splitId = uiSplitVersionId
         if (splitId != null) {
             val settings = yuku.alkitab.base.App.services.storage.db.getPerVersionSettings(splitId)
-            uiPerVersionMult = settings.fontSizeMultiplier
+            uiPerVersionMult = settings.fontSizeMultiplier.takeIf { it.isFinite() } ?: 1f
         }
     }
 
