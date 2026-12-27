@@ -24,6 +24,7 @@ import yuku.alkitab.base.connection.Connections
 import yuku.alkitab.base.util.FormattedVerseText
 import yuku.alkitab.base.verses.VerseTextSlot
 import yuku.alkitab.base.verses.renderVerseText
+import yuku.alkitab.base.widget.ActivityProgressDialog
 import yuku.alkitab.base.widget.VerseRenderer
 import yuku.alkitab.debug.BuildConfig
 import yuku.alkitab.debug.R
@@ -142,16 +143,11 @@ class RibkaReportActivity : BaseActivity() {
         form.add("reportRemarks", remarks)
         form.add("reportVersionDescription", versionDescription.orEmpty())
 
-        val pd = MaterialAlertDialogBuilder(this)
-            .setMessage(R.string.ribka_sending_progress)
-            .setCancelable(false)
-            .show()
+        val progress = ActivityProgressDialog(this, getString(R.string.ribka_sending_progress))
 
         Connections.okHttp.newCall(Request.Builder().url(BuildConfig.RIBKA_FUNCTIONS_HOST + "addIssue").post(form.build()).build()).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
-                pd.dismiss()
-
-                runOnUiThread {
+                progress.complete {
                     MaterialAlertDialogBuilder(this@RibkaReportActivity)
                         .setMessage(R.string.ribka_send_error)
                         .setPositiveButton(R.string.ok, null)
@@ -160,23 +156,29 @@ class RibkaReportActivity : BaseActivity() {
             }
 
             override fun onResponse(call: Call, response: Response) {
-                pd.dismiss()
-
-                if (response.isSuccessful) {
-                    runOnUiThread {
-                        val dialog = MaterialAlertDialogBuilder(this@RibkaReportActivity)
-                            .setMessage(R.string.ribka_send_success)
-                            .setPositiveButton(R.string.ok, null)
-                            .create()
-                        dialog.setOnDismissListener { finish() }
-                        dialog.show()
-                    }
-                } else {
-                    runOnUiThread {
-                        MaterialAlertDialogBuilder(this@RibkaReportActivity)
-                            .setMessage(TextUtils.expandTemplate(getString(R.string.ribka_send_failure), "${response.code} ${response.body?.string()}"))
-                            .setPositiveButton(R.string.ok, null)
-                            .show()
+                response.use {
+                    if (response.isSuccessful) {
+                        progress.complete {
+                            val dialog = MaterialAlertDialogBuilder(this@RibkaReportActivity)
+                                .setMessage(R.string.ribka_send_success)
+                                .setPositiveButton(R.string.ok, null)
+                                .create()
+                            dialog.setOnDismissListener { finish() }
+                            dialog.show()
+                        }
+                    } else {
+                        val details = try {
+                            "${response.code} ${response.body?.string()}"
+                        } catch (e: IOException) {
+                            onFailure(call, e)
+                            return
+                        }
+                        progress.complete {
+                            MaterialAlertDialogBuilder(this@RibkaReportActivity)
+                                .setMessage(TextUtils.expandTemplate(getString(R.string.ribka_send_failure), details))
+                                .setPositiveButton(R.string.ok, null)
+                                .show()
+                        }
                     }
                 }
             }

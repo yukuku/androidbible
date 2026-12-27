@@ -39,6 +39,7 @@ import yuku.alkitab.base.util.Background
 import yuku.alkitab.base.util.Highlights
 import yuku.alkitab.base.util.InstallationUtil.getInstallationId
 import yuku.alkitab.base.util.LabelColorUtil.encodeBackground
+import yuku.alkitab.base.widget.ActivityProgressDialog
 import yuku.alkitab.debug.BuildConfig
 import yuku.alkitab.debug.R
 import yuku.alkitab.model.Label
@@ -413,10 +414,7 @@ class SecretSyncDebugActivity : BaseActivity() {
         val syncSetName = cbSyncSetName.selectedItem as String
         val entities = mutableListOf<Sync.Entity<*>>()
 
-        val pd = MaterialAlertDialogBuilder(this)
-            .setMessage("getting entities…")
-            .setCancelable(false)
-            .show()
+        val progress = ActivityProgressDialog(this, "getting entities…")
 
         Background.run {
             when (syncSetName) {
@@ -434,9 +432,7 @@ class SecretSyncDebugActivity : BaseActivity() {
                 hashCode = 31 * hashCode + elementHashCode
             }
 
-            pd.dismiss()
-
-            runOnUiThread {
+            progress.complete {
                 MaterialAlertDialogBuilder(this)
                     .setMessage("entities.size=${entities.size} hash=${String.format(Locale.US, "0x%08x", hashCode)}")
                     .setPositiveButton("OK", null)
