@@ -1,9 +1,15 @@
 package yuku.alkitab.base;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.net.Uri;
+import android.os.UserManager;
+import androidx.annotation.MainThread;
 import androidx.core.app.NotificationChannelCompat;
 import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
 import androidx.preference.PreferenceManager;
 import com.google.gson.Gson;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -45,8 +51,34 @@ public class App extends yuku.afw.App {
     public void onCreate() {
         super.onCreate();
 
-        staticInit();
-        DownloadMapper.instance.reconcileOnStartup();
+        runWhenUnlocked(this, () -> {
+            staticInit();
+            DownloadMapper.instance.reconcileOnStartup();
+        });
+    }
+
+    @MainThread
+    static void runWhenUnlocked(Context context, Runnable action) {
+        final UserManager users = context.getSystemService(UserManager.class);
+        if (users.isUserUnlocked()) {
+            action.run();
+            return;
+        }
+
+        final BroadcastReceiver receiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                context.unregisterReceiver(this);
+                action.run();
+            }
+        };
+        ContextCompat.registerReceiver(context, receiver, new IntentFilter(Intent.ACTION_USER_UNLOCKED), ContextCompat.RECEIVER_NOT_EXPORTED);
+
+        // Unlock can happen between the first check and receiver registration.
+        if (users.isUserUnlocked()) {
+            context.unregisterReceiver(receiver);
+            action.run();
+        }
     }
 
     /**
@@ -54,11 +86,11 @@ public class App extends yuku.afw.App {
      * before calling this method.
      */
     public synchronized static void staticInit() {
-        if (initted.getAndSet(true)) return;
-
         if (context == null) {
             throw new RuntimeException("yuku.afw.App.context must have been set via initWithAppContext(Context) before calling this method.");
         }
+
+        if (!context.getSystemService(UserManager.class).isUserUnlocked() || initted.getAndSet(true)) return;
 
         FeedbackSender.getInstance(context).trySend();
 
