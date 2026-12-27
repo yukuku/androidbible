@@ -19,12 +19,12 @@ import java.io.File
 import java.io.IOException
 import yuku.alkitab.base.App
 import yuku.alkitab.base.ac.base.BaseActivity
+import yuku.alkitab.base.config.VersionConfigUpdater
 import yuku.alkitab.base.events.AppEvents
 import yuku.alkitab.base.model.MVersionDb
 import yuku.alkitab.base.pdbconvert.ConvertOptionsDialog
 import yuku.alkitab.base.pdbconvert.ConvertPdbToYes2
 import yuku.alkitab.base.storage.YesReaderFactory
-import yuku.alkitab.base.sv.VersionConfigUpdaterService
 import yuku.alkitab.base.util.AddonManager
 import yuku.alkitab.base.util.AppLog
 import yuku.alkitab.base.util.Background
@@ -76,7 +76,7 @@ class VersionsActivity : BaseActivity() {
         }
 
         // try to auto-update version list
-        VersionConfigUpdaterService.checkUpdate(true)
+        VersionConfigUpdater.checkUpdate(true)
     }
 
     private fun processIntent(intent: Intent) {
