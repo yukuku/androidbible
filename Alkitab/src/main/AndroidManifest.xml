@@ -397,10 +397,6 @@
 			android:name="com.sec.android.support.multiwindow"
 			android:value="true" />
 
-		<service
-			android:name="yuku.alkitab.base.sv.VersionConfigUpdaterService"
-			android:exported="false" />
-
 		<!-- Shared Bible and song audio: media3 MediaSessionService. exported=true is required so
 			 the OS (notification, lock-screen, Bluetooth, Android Auto) can bind. -->
 		<service

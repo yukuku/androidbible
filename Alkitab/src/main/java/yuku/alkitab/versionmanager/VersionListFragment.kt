@@ -28,12 +28,12 @@ import java.util.regex.Matcher
 import kotlinx.coroutines.launch
 import yuku.alkitab.base.App
 import yuku.alkitab.base.config.VersionConfig
+import yuku.alkitab.base.config.VersionConfigUpdater
 import yuku.alkitab.base.events.AppEvents
 import yuku.alkitab.base.model.MVersion
 import yuku.alkitab.base.model.MVersionDb
 import yuku.alkitab.base.model.MVersionInternal
 import yuku.alkitab.base.model.MVersionPreset
-import yuku.alkitab.base.sv.VersionConfigUpdaterService
 import yuku.alkitab.base.util.AppLog
 import yuku.alkitab.base.util.Background
 import yuku.alkitab.base.util.DownloadMapper
@@ -99,7 +99,7 @@ class VersionListFragment : Fragment(), QueryTextReceiver {
         return rootView
     }
 
-    private val swiper_refresh = SwipeRefreshLayout.OnRefreshListener { VersionConfigUpdaterService.checkUpdate(false) }
+    private val swiper_refresh = SwipeRefreshLayout.OnRefreshListener { VersionConfigUpdater.checkUpdate(false) }
 
     private val cache_displayLanguage = mutableMapOf<String, String?>()
 
