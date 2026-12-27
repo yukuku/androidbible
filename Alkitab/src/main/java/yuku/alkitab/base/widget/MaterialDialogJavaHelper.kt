@@ -18,12 +18,4 @@ object MaterialDialogJavaHelper {
             .apply { if (negativeText != null) setNegativeButton(negativeText, null) }
             .show()
     }
-
-    @JvmStatic
-    fun showProgressDialog(context: Context, message: String): AlertDialog {
-        return MaterialAlertDialogBuilder(context)
-            .setMessage(message)
-            .setCancelable(false)
-            .show()
-    }
 }

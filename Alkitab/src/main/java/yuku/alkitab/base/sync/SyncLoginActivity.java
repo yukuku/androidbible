@@ -13,12 +13,12 @@ import android.widget.EditText;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.ActionBar;
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.util.PatternsCompat;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.firebase.crashlytics.FirebaseCrashlytics;
 import java.util.Locale;
+import java.util.function.Supplier;
 import yuku.alkitab.base.App;
 import yuku.alkitab.base.ac.base.BaseActivity;
 import yuku.alkitab.base.compose.sync.SyncActionResultCallback;
@@ -27,6 +27,7 @@ import yuku.alkitab.base.compose.sync.SyncLoginComposeHost;
 import yuku.alkitab.base.settings.ExperimentalFlags;
 import yuku.alkitab.base.util.AppLog;
 import yuku.alkitab.base.util.Background;
+import yuku.alkitab.base.widget.ActivityProgressDialog;
 import yuku.alkitab.base.widget.MaterialDialogJavaHelper;
 import yuku.alkitab.debug.R;
 
@@ -338,12 +339,12 @@ public class SyncLoginActivity extends BaseActivity implements SyncLoginCallback
 
                 FirebaseCrashlytics.getInstance().setUserId(form.email);
 
-                gotSimpleToken(email, response.simpleToken, true);
+                return gotSimpleToken(email, response.simpleToken, true);
             } catch (Sync.NotOkException e) {
                 AppLog.d(TAG, "Register failed", e);
                 SyncRecorder.log(SyncRecorder.EventKind.register_failed, null, "email", email, "causes", SyncDiagnostics.causes(e), "category", SyncDiagnostics.category(e));
 
-                runOnUiThread(() -> MaterialDialogJavaHelper.showOkDialog(this, getString(R.string.sync_register_failed_with_reason, e.getMessage())));
+                return () -> MaterialDialogJavaHelper.showOkDialog(this, getString(R.string.sync_register_failed_with_reason, e.getMessage()));
             }
         });
     }
@@ -358,15 +359,15 @@ public class SyncLoginActivity extends BaseActivity implements SyncLoginCallback
 
                 FirebaseCrashlytics.getInstance().setUserId(email);
 
-                gotSimpleToken(email, response.simpleToken, false);
+                return gotSimpleToken(email, response.simpleToken, false);
             } catch (Sync.NotOkException e) {
                 AppLog.d(TAG, "Login failed", e);
                 SyncRecorder.log(SyncRecorder.EventKind.login_failed, null, "email", email, "causes", SyncDiagnostics.causes(e), "category", SyncDiagnostics.category(e));
 
-                runOnUiThread(() -> MaterialDialogJavaHelper.showOkDialog(
+                return () -> MaterialDialogJavaHelper.showOkDialog(
                     this,
                     getString(R.string.sync_login_failed_with_reason, e.getMessage())
-                ));
+                );
             }
         });
     }
@@ -378,11 +379,11 @@ public class SyncLoginActivity extends BaseActivity implements SyncLoginCallback
 
                 Sync.forgotPassword(email);
 
-                runOnUiThread(() -> MaterialDialogJavaHelper.showOkDialog(this, getString(R.string.sync_login_form_forgot_password_success)));
+                return () -> MaterialDialogJavaHelper.showOkDialog(this, getString(R.string.sync_login_form_forgot_password_success));
             } catch (Sync.NotOkException e) {
                 AppLog.d(TAG, "Forgot password failed", e);
 
-                runOnUiThread(() -> MaterialDialogJavaHelper.showOkDialog(this, e.getMessage()));
+                return () -> MaterialDialogJavaHelper.showOkDialog(this, e.getMessage());
             }
         });
     }
@@ -394,31 +395,20 @@ public class SyncLoginActivity extends BaseActivity implements SyncLoginCallback
 
                 Sync.changePassword(email, password, passwordNew);
 
-                runOnUiThread(() ->
+                return () ->
                     MaterialDialogJavaHelper.showOkDialog(this, getString(R.string.sync_login_form_change_password_success))
-                        .setOnDismissListener(dialog -> finish())
-                );
+                        .setOnDismissListener(dialog -> finish());
             } catch (Sync.NotOkException e) {
                 AppLog.d(TAG, "Change password failed", e);
 
-                runOnUiThread(() -> MaterialDialogJavaHelper.showOkDialog(this, e.getMessage()));
+                return () -> MaterialDialogJavaHelper.showOkDialog(this, e.getMessage());
             }
         });
     }
 
-    void startThreadWithProgressDialog(final String message, final Runnable task) {
-        final AlertDialog pd = new MaterialAlertDialogBuilder(this)
-            .setMessage(message)
-            .setCancelable(false)
-            .show();
-
-        Background.run(() -> {
-            try {
-                task.run();
-            } finally {
-                pd.dismiss();
-            }
-        });
+    void startThreadWithProgressDialog(final String message, final Supplier<Runnable> task) {
+        final ActivityProgressDialog progress = new ActivityProgressDialog(this, message);
+        Background.run(() -> progress.complete(task.get()));
     }
 
     @Override
@@ -451,14 +441,13 @@ public class SyncLoginActivity extends BaseActivity implements SyncLoginCallback
      * We created account or logged in successfully. Call this method from a background thread!
      * Close this activity and report success. (Legacy XML path — shows a dialog on FCM failure.)
      */
-    void gotSimpleToken(final String accountName, final String simpleToken, final boolean isRegister) {
+    Runnable gotSimpleToken(final String accountName, final String simpleToken, final boolean isRegister) {
         final String fcmError = sendFcmIfPossible(accountName, simpleToken, isRegister);
         if (fcmError != null) {
-            runOnUiThread(() -> MaterialDialogJavaHelper.showOkDialog(this, fcmError));
-            return;
+            return () -> MaterialDialogJavaHelper.showOkDialog(this, fcmError);
         }
 
-        runOnUiThread(() -> finishWithToken(accountName, simpleToken));
+        return () -> finishWithToken(accountName, simpleToken);
     }
 
     /**

@@ -55,6 +55,7 @@ import yuku.alkitab.base.util.ClipboardUtil
 import yuku.alkitab.base.util.FontManager
 import yuku.alkitab.base.util.Sqlitil
 import yuku.alkitab.base.util.TargetDecoder
+import yuku.alkitab.base.widget.ActivityProgressDialog
 import yuku.alkitab.base.widget.LeftDrawer
 import yuku.alkitab.base.widget.TwofingerLinearLayout
 import yuku.alkitab.debug.BuildConfig
@@ -537,19 +538,14 @@ class SongViewActivity : BaseLeftDrawerActivity(), SongFragment.ShouldOverrideUr
     }
 
     private fun deleteSongBook() {
-        val pd = MaterialAlertDialogBuilder(this)
-            .setMessage(R.string.please_wait_titik3)
-            .setCancelable(false)
-            .show()
+        val progress = ActivityProgressDialog(this, getString(R.string.please_wait_titik3))
 
         val bookName = currentBookName
 
         Background.run {
             val count = App.services.storage.songDb.deleteSongBook(bookName)
 
-            runOnUiThread {
-                pd.dismiss()
-
+            progress.complete {
                 val dialog = MaterialAlertDialogBuilder(this)
                     .setMessage(TextUtils.expandTemplate(getText(R.string.sn_delete_song_book_result), "" + count, SongBookUtil.escapeSongBookName(bookName)))
                     .setPositiveButton(R.string.ok, null)

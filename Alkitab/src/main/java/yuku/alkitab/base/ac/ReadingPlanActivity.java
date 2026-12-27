@@ -26,7 +26,6 @@ import androidx.appcompat.widget.PopupMenu;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.content.res.ResourcesCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
-import androidx.appcompat.app.AlertDialog;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -34,7 +33,6 @@ import java.util.Calendar;
 import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.atomic.AtomicBoolean;
 import kotlin.Unit;
 import yuku.afw.storage.Preferences;
 import yuku.afw.widget.EasyAdapter;
@@ -47,9 +45,9 @@ import yuku.alkitab.base.storage.Prefkey;
 import yuku.alkitab.base.util.AppLog;
 import yuku.alkitab.base.util.Background;
 import yuku.alkitab.base.util.CurrentReading;
-import yuku.alkitab.base.util.Foreground;
 import yuku.alkitab.base.util.ReadingPlanManager;
 import yuku.alkitab.base.util.Sqlitil;
+import yuku.alkitab.base.widget.ActivityProgressDialog;
 import yuku.alkitab.base.widget.LeftDrawer;
 import yuku.alkitab.base.widget.MaterialDialogJavaHelper;
 import yuku.alkitab.debug.BuildConfig;
@@ -573,16 +571,12 @@ public class ReadingPlanActivity extends BaseLeftDrawerActivity {
             return;
         }
 
-        final AtomicBoolean cancelled = new AtomicBoolean(false);
-
-        final AlertDialog pd = MaterialDialogJavaHelper.showProgressDialog(this, getString(R.string.rp_download_reading_plan_progress));
-        pd.setOnDismissListener(dialog -> cancelled.set(true));
+        final ActivityProgressDialog progress = new ActivityProgressDialog(this, getString(R.string.rp_download_reading_plan_progress));
 
         Background.run(() -> {
             try {
                 final byte[] data = Connections.downloadBytes(BuildConfig.SERVER_HOST + "/rp/get_rp?name=" + name);
-                if (cancelled.get()) return;
-                Foreground.run(() -> {
+                progress.complete(() -> {
                     final long id = ReadingPlanManager.insertReadingPlanToDb(data, name);
 
                     if (id == 0) {
@@ -599,12 +593,8 @@ public class ReadingPlanActivity extends BaseLeftDrawerActivity {
                     supportInvalidateOptionsMenu();
                 });
             } catch (Exception e) {
-                if (!cancelled.get()) {
-                    AppLog.e(TAG, "downloading reading plan data", e);
-                    Foreground.run(() -> MaterialDialogJavaHelper.showOkDialog(ReadingPlanActivity.this, getString(R.string.rp_download_reading_plan_failed)));
-                }
-            } finally {
-                pd.dismiss();
+                AppLog.e(TAG, "downloading reading plan data", e);
+                progress.complete(() -> MaterialDialogJavaHelper.showOkDialog(ReadingPlanActivity.this, getString(R.string.rp_download_reading_plan_failed)));
             }
         });
     }

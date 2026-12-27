@@ -1,6 +1,5 @@
 package yuku.alkitab.songs
 
-import android.app.Activity
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.text.Html
@@ -11,15 +10,14 @@ import android.text.style.RelativeSizeSpan
 import android.view.Menu
 import android.view.View
 import android.widget.PopupMenu
-import androidx.appcompat.app.AlertDialog
+import androidx.activity.ComponentActivity
 import androidx.core.content.res.ResourcesCompat
 import okhttp3.Response
 import yuku.alkitab.base.App
 import yuku.alkitab.base.connection.Connections
 import yuku.alkitab.base.storage.SongDb
 import yuku.alkitab.base.util.Background
-import yuku.alkitab.base.util.Foreground
-import yuku.alkitab.base.widget.MaterialDialogJavaHelper
+import yuku.alkitab.base.widget.ActivityProgressDialog
 import yuku.alkitab.debug.BuildConfig
 import yuku.alkitab.debug.R
 import yuku.alkitab.io.OptionalGzipInputStream
@@ -27,7 +25,6 @@ import yuku.alkitab.songs.newdoc.SongDocument
 import yuku.alkitab.songs.newdoc.SongDocumentJson
 import java.io.IOException
 import java.io.InputStream
-import java.util.concurrent.atomic.AtomicBoolean
 
 object SongBookUtil {
     private const val POPUP_ID_ALL = -1
@@ -156,15 +153,8 @@ object SongBookUtil {
     }
 
     @JvmStatic
-    fun downloadSongBook(activity: Activity, songBookInfo: SongBookInfo, dataFormatVersion: Int, listener: OnDownloadSongBookListener) {
-        val cancelled = AtomicBoolean()
-
-        val pd: AlertDialog = MaterialDialogJavaHelper.showProgressDialog(
-            activity,
-            activity.getString(R.string.sn_downloading_ellipsis)
-        )
-
-        pd.setOnDismissListener { cancelled.set(true) }
+    fun downloadSongBook(activity: ComponentActivity, songBookInfo: SongBookInfo, dataFormatVersion: Int, listener: OnDownloadSongBookListener) {
+        val progress = ActivityProgressDialog(activity, activity.getString(R.string.sn_downloading_ellipsis))
 
         Background.run {
             try {
@@ -182,18 +172,12 @@ object SongBookUtil {
 
                     val songs = deserializeSongs(body.byteStream())
 
-                    if (cancelled.get()) {
-                        Foreground.run { listener.onFailedOrCancelled(songBookInfo, null) }
-                    } else {
-                        App.services.storage.songDb.insertSongBookInfo(songBookInfo)
-                        App.services.storage.songDb.storeSongs(songBookInfo.name, songs)
-                        Foreground.run { listener.onDownloadedAndInserted(songBookInfo) }
-                    }
+                    App.services.storage.songDb.insertSongBookInfo(songBookInfo)
+                    App.services.storage.songDb.storeSongs(songBookInfo.name, songs)
                 }
+                progress.complete { listener.onDownloadedAndInserted(songBookInfo) }
             } catch (e: Exception) {
-                Foreground.run { listener.onFailedOrCancelled(songBookInfo, e) }
-            } finally {
-                pd.dismiss()
+                progress.complete { listener.onFailedOrCancelled(songBookInfo, e) }
             }
         }
     }

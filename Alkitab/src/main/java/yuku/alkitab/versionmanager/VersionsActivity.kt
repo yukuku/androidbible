@@ -33,6 +33,7 @@ import yuku.alkitab.base.util.Foreground
 import android.view.LayoutInflater
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import yuku.alkitab.base.widget.ActivityProgressDialog
 import yuku.alkitab.debug.R
 
 private const val TAG = "VersionsActivity"
@@ -347,21 +348,17 @@ class VersionsActivity : BaseActivity() {
 
             override fun onOkYes2(params: ConvertPdbToYes2.ConvertParams) {
                 val yesFile = AddonManager.getWritableVersionFile(yesName)
-                val pd = MaterialAlertDialogBuilder(this@VersionsActivity)
-                    .setMessage(R.string.ed_reading_pdb_file)
-                    .setCancelable(false)
-                    .show()
+                val progress = ActivityProgressDialog(this@VersionsActivity, getString(R.string.ed_reading_pdb_file))
 
                 fun onProgressUpdate(at: Int?, message: String?) = Foreground.run {
                     if (at == null) {
-                        pd.setMessage(getString(R.string.ed_finished))
+                        progress.setMessage(getString(R.string.ed_finished))
                     } else {
-                        pd.setMessage("($at) $message...")
+                        progress.setMessage("($at) $message...")
                     }
                 }
 
-                fun onPostExecute(result: ConvertPdbToYes2.ConvertResult) = Foreground.run {
-                    pd.dismiss()
+                fun onPostExecute(result: ConvertPdbToYes2.ConvertResult) = progress.complete {
                     showResult(yesFile, result.exception, result.wronglyConvertedBookNames)
                 }
 
