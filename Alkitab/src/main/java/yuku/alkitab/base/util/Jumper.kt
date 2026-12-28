@@ -177,28 +177,14 @@ class Jumper {
 
 
         //# STAGE 25: Look for part that is "-", then remove from it to the end.
-        run {
-            var hasDash = false
-            var at = -1
+        val rangeSeparator = parts.indexOfFirst { it == "-" || it == "--" }
+        if (rangeSeparator == 0) return false
 
-            for (i in parts.indices) {
-                if ("-" == parts[i] || "--" == parts[i]) {
-                    hasDash = true
-                    at = i
-                    break
-                }
-            }
+        if (rangeSeparator > 0) {
+            parts = parts.copyOfRange(0, rangeSeparator)
+            p_hasRange = true
 
-            if (hasDash) {
-                val bel = arrayOfNulls<String>(at)
-                System.arraycopy(parts, 0, bel, 0, at)
-                @Suppress("UNCHECKED_CAST")
-                parts = bel as Array<String>
-
-                p_hasRange = true
-
-                if (BuildConfig.DEBUG) logger.d("jumper stage 25: ${parts.contentToString()}")
-            }
+            if (BuildConfig.DEBUG) logger.d("jumper stage 25: ${parts.contentToString()}")
         }
 
         //# STAGE 30: Morph something like "3" "john" to "3 john"
