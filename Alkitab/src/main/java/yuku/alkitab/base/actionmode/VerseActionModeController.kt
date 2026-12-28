@@ -1,7 +1,7 @@
 package yuku.alkitab.base.actionmode
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.view.Menu
 import android.view.MenuItem
 import androidx.appcompat.view.ActionMode
@@ -405,38 +405,12 @@ class VerseActionModeController(
             }
 
             R.id.menuGuide -> {
-
-                val ari = Ari.encode(host.activeSplit0Book.bookId, host.chapter_1, 0)
-
-                try {
-                    host.activity.packageManager.getPackageInfo("org.sabda.pedia", 0)
-
-                    val intent = Intent("org.sabda.pedia.action.VIEW")
-                    intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    intent.putExtra("ari", ari)
-                    host.activity.startActivity(intent)
-                } catch (_: PackageManager.NameNotFoundException) {
-                    OtherAppIntegration.openMarket(host.activity, "org.sabda.pedia")
-                }
+                openSabdaReference("org.sabda.pedia", Ari.encode(host.activeSplit0Book.bookId, host.chapter_1, 0))
                 true
             }
 
             R.id.menuCommentary -> {
-
-                val ari = Ari.encode(host.activeSplit0Book.bookId, host.chapter_1, selected.get(0))
-
-                try {
-                    host.activity.packageManager.getPackageInfo("org.sabda.tafsiran", 0)
-
-                    val intent = Intent("org.sabda.tafsiran.action.VIEW")
-                    intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    intent.putExtra("ari", ari)
-                    host.activity.startActivity(intent)
-                } catch (_: PackageManager.NameNotFoundException) {
-                    OtherAppIntegration.openMarket(host.activity, "org.sabda.tafsiran")
-                }
+                openSabdaReference("org.sabda.tafsiran", Ari.encode(host.activeSplit0Book.bookId, host.chapter_1, selected.get(0)))
                 true
             }
 
@@ -495,6 +469,19 @@ class VerseActionModeController(
         // This guard only fixes unchecking of verses when in fullscreen mode.
         if (host.uncheckVersesWhenActionModeDestroyed) {
             actions.uncheckAllVersesSplit0()
+        }
+    }
+
+    private fun openSabdaReference(packageName: String, ari: Int) {
+        val intent = Intent("$packageName.action.VIEW")
+            .setPackage(packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra("ari", ari)
+
+        try {
+            host.activity.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            OtherAppIntegration.openMarket(host.activity, packageName)
         }
     }
 
