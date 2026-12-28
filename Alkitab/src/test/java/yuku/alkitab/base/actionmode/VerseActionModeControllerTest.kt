@@ -1,5 +1,7 @@
 package yuku.alkitab.base.actionmode
 
+import android.content.Intent
+import android.content.pm.PackageInfo
 import android.view.Menu
 import android.view.MenuItem
 import androidx.appcompat.app.AppCompatActivity
@@ -31,6 +33,7 @@ import org.robolectric.annotation.Config
 import yuku.afw.storage.Preferences
 import yuku.alkitab.base.config.AppConfig
 import yuku.alkitab.base.util.AlkitabGptIntegration
+import yuku.alkitab.base.util.OtherAppIntegration
 import yuku.alkitab.base.util.ShareUrl
 import yuku.alkitab.base.verses.VersesDataModel
 import yuku.alkitab.debug.R
@@ -314,6 +317,41 @@ class VerseActionModeControllerTest {
     }
 
     // ----- onActionItemClicked: routing -----
+
+    @Test
+    fun `an installed Tafsiran without a verse handler opens its store listing`() {
+        shadowOf(activity.packageManager).installPackage(PackageInfo().apply { packageName = "org.sabda.tafsiran" })
+        shadowOf(activity.application).checkActivities(true)
+        mockkStatic(OtherAppIntegration::class)
+        every { OtherAppIntegration.openMarket(activity, "org.sabda.tafsiran") } just Runs
+
+        val menu = inflateMenu()
+        controller.onCreateActionMode(mode, menu)
+
+        assertTrue(controller.onActionItemClicked(mode, menu.findItem(R.id.menuCommentary)))
+        verify(exactly = 1) { OtherAppIntegration.openMarket(activity, "org.sabda.tafsiran") }
+    }
+
+    @Test
+    fun `commentary opens the first selected verse and the guide opens its chapter`() {
+        every { host.chapter_1 } returns 3
+        every { host.selectedVersesSplit0_1 } returns ints(16, 17)
+        val menu = inflateMenu()
+        controller.onCreateActionMode(mode, menu)
+
+        controller.onActionItemClicked(mode, menu.findItem(R.id.menuCommentary))
+        val commentary = shadowOf(activity).nextStartedActivity
+        assertEquals("org.sabda.tafsiran", commentary.`package`)
+        assertEquals("org.sabda.tafsiran.action.VIEW", commentary.action)
+        assertEquals(Ari.encode(0, 3, 16), commentary.getIntExtra("ari", -1))
+        assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK, commentary.flags)
+
+        controller.onActionItemClicked(mode, menu.findItem(R.id.menuGuide))
+        val guide = shadowOf(activity).nextStartedActivity
+        assertEquals("org.sabda.pedia", guide.`package`)
+        assertEquals("org.sabda.pedia.action.VIEW", guide.action)
+        assertEquals(Ari.encode(0, 3, 0), guide.getIntExtra("ari", -1))
+    }
 
     @Test
     fun `clicking the Dictionary menu item calls actions startDictionaryMode with the encoded ARI of every selected verse`() {
