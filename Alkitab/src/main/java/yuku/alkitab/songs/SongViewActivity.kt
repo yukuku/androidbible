@@ -33,11 +33,14 @@ import androidx.core.text.inSpans
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withResumed
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import java.io.IOException
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import yuku.afw.storage.Preferences
 import yuku.alkitab.base.App
 import yuku.alkitab.base.ac.AlertDialogActivity
@@ -89,7 +92,7 @@ class SongViewActivity : BaseLeftDrawerActivity(), SongFragment.ShouldOverrideUr
     private lateinit var root: TwofingerLinearLayout
     private lateinit var no_song_data_container: ViewGroup
     private lateinit var bDownload: View
-    private lateinit var circular_progress: View
+    private var isSongDbReady = false
 
     private val templateCustomVars = Bundle()
     private var currentBookName: String? = null
@@ -213,10 +216,6 @@ class SongViewActivity : BaseLeftDrawerActivity(), SongFragment.ShouldOverrideUr
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_song_view)
 
-        circular_progress = findViewById(R.id.progress_circular)
-
-        setCustomProgressBarIndeterminateVisible(false)
-
         drawerLayout = findViewById(R.id.drawerLayout)
         leftDrawer = findViewById(R.id.left_drawer)
         setupTextAppearancePanel(findViewById(R.id.textAppearanceOverlay)) {
@@ -230,7 +229,6 @@ class SongViewActivity : BaseLeftDrawerActivity(), SongFragment.ShouldOverrideUr
         val toolbar = findViewById<Toolbar>(R.id.toolbar)
         setSupportActionBar(toolbar)
         androidx.appcompat.widget.TooltipCompat.setTooltipText(toolbar, getString(R.string.song_select))
-        toolbar.setOnClickListener { showSelectionSheet() }
         setupEdgeToEdgeDisplayWithoutBottomInset(toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.setHomeAsUpIndicator(R.drawable.ic_menu_white_24dp)
@@ -249,9 +247,22 @@ class SongViewActivity : BaseLeftDrawerActivity(), SongFragment.ShouldOverrideUr
 
         bDownload.setOnClickListener { openDownloadSongBookPage() }
 
-        // if no song books is downloaded, open download page immediately
-        if (App.services.storage.songDb.countSongBookInfos() == 0) {
-            openDownloadSongBookPage()
+        val changeBook = leftDrawer.findViewById<View>(R.id.bChangeBook)
+        changeBook.isEnabled = false
+        lifecycleScope.launch {
+            // First access can migrate the entire legacy library under the songDb lazy lock.
+            val isEmpty = withContext(Dispatchers.IO) {
+                App.services.storage.songDb.countSongBookInfos() == 0
+            }
+
+            lifecycle.withResumed {
+                isSongDbReady = true
+                findViewById<View>(R.id.progress_circular).visibility = GONE
+                toolbar.setOnClickListener { showSelectionSheet() }
+                changeBook.isEnabled = true
+                restoreLastSong()
+                if (isEmpty) openDownloadSongBookPage()
+            }
         }
 
         observeSongMedia()
@@ -295,7 +306,11 @@ class SongViewActivity : BaseLeftDrawerActivity(), SongFragment.ShouldOverrideUr
 
         applyTextAppearance()
 
-        // show latest viewed song
+        if (isSongDbReady) restoreLastSong()
+        window.decorView.keepScreenOn = Preferences.getBoolean(getString(R.string.pref_keepScreenOn_key), resources.getBoolean(R.bool.pref_keepScreenOn_default))
+    }
+
+    private fun restoreLastSong() {
         val bookName = Preferences.getString(Prefkey.song_last_bookName, null)
         val code = Preferences.getString(Prefkey.song_last_code, null)
 
@@ -304,8 +319,6 @@ class SongViewActivity : BaseLeftDrawerActivity(), SongFragment.ShouldOverrideUr
         } else {
             displaySong(bookName, App.services.storage.songDb.getSong(bookName, code))
         }
-
-        window.decorView.keepScreenOn = Preferences.getBoolean(getString(R.string.pref_keepScreenOn_key), resources.getBoolean(R.bool.pref_keepScreenOn_default))
     }
 
     private fun applyTextAppearance() {
@@ -409,6 +422,7 @@ class SongViewActivity : BaseLeftDrawerActivity(), SongFragment.ShouldOverrideUr
         menuMediaControl.isEnabled = mediaToolbarState.isEnabled
         menuMediaControl.isVisible = mediaToolbarState.isVisible
 
+        menu.findItem(R.id.menuSearch).isVisible = isSongDbReady
         val songShown = currentBookName != null
 
         val menuCopy = menu.findItem(R.id.menuCopy)
@@ -934,10 +948,6 @@ class SongViewActivity : BaseLeftDrawerActivity(), SongFragment.ShouldOverrideUr
     override fun moreSelected() {
         dismissSelection?.invoke()
         openDownloadSongBookPage()
-    }
-
-    private fun setCustomProgressBarIndeterminateVisible(visible: Boolean) {
-        circular_progress.visibility = if (visible) VISIBLE else GONE
     }
 
     companion object {
